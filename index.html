@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Timeline des Instances - Grands Programmes (Grist)</title>
+
+  <!-- Grist plugin API -->
+  <script src="https://docs.getgrist.com/grist-plugin-api.js"></script>
+
+  <style>
+    :root {
+      --color-bg-base: #0f172a;
+      --color-bg-elevated: #1e293b;
+      --color-bg-surface: #334155;
+      --color-text-primary: #f1f5f9;
+      --color-text-secondary: #cbd5e1;
+      --color-text-muted: #94a3b8;
+      --color-primary: #38bdf8;
+      --color-border: #475569;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--color-bg-base);
+      color: var(--color-text-primary);
+      padding: 20px;
+    }
+
+    .container { max-width: 1400px; margin: 0 auto; }
+    h1 { font-size: 2rem; margin-bottom: 24px; color: var(--color-primary); }
+
+    .controls {
+      background: var(--color-bg-elevated);
+      padding: 20px;
+      border-radius: 8px;
+      margin-bottom: 24px;
+    }
+
+    .filter-section { margin-bottom: 16px; }
+    .filter-section label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 500;
+      color: var(--color-text-secondary);
+    }
+
+    .filter-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .filter-chip {
+      padding: 6px 12px;
+      border-radius: 16px;
+      border: 1px solid var(--color-border);
+      background: var(--color-bg-surface);
+      color: var(--color-text-primary);
+      cursor: pointer;
+      font-size: 0.875rem;
+      transition: all 0.2s;
+      user-select: none;
+    }
+    .filter-chip:hover {
+      background: var(--color-primary);
+      border-color: var(--color-primary);
+      color: var(--color-bg-base);
+    }
+    .filter-chip.active {
+      background: var(--color-primary);
+      border-color: var(--color-primary);
+      color: var(--color-bg-base);
+    }
+
+    .btn {
+      padding: 8px 16px;
+      border-radius: 6px;
+      border: none;
+      background: var(--color-primary);
+      color: var(--color-bg-base);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: opacity 0.2s;
+      white-space: nowrap;
+    }
+    .btn:hover { opacity: 0.9; }
+
+    .btn-secondary {
+      background: var(--color-bg-surface);
+      color: var(--color-text-primary);
+      border: 1px solid var(--color-border);
+    }
+
+    .main-content { display: flex; gap: 24px; }
+
+    .timeline-container {
+      flex: 1;
+      background: var(--color-bg-elevated);
+      padding: 24px;
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+
+    .timeline { position: relative; min-height: 400px; padding: 40px 0; }
+
+    .timeline-axis {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--color-border);
+    }
+
+    .today-line {
+      position: absolute;
+      top: 30%;
+      bottom: 30%;
+      width: 1px;
+      background: #fbbf24;
+      z-index: 1;
+      opacity: 0.7;
+    }
+
+    .today-label {
+      position: absolute;
+      top: -25px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.7rem;
+      color: #fbbf24;
+      background: var(--color-bg-base);
+      padding: 2px 6px;
+      border-radius: 3px;
+      white-space: nowrap;
+    }
+
+    .timeline-item { position: absolute; cursor: pointer; transition: all 0.2s; }
+    .timeline-item.cto { top: 58%; }
+    .timeline-item.codir { top: 42%; }
+
+    .timeline-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid var(--color-bg-elevated);
+      position: relative;
+      z-index: 2;
+      transition: all 0.2s;
+      margin-left: -7px;
+    }
+
+    .timeline-item.cto .timeline-dot {
+      border-radius: 0;
+      transform: translateY(-50%);
+    }
+
+    .timeline-item.codir .timeline-dot {
+      width: 0;
+      height: 0;
+      border-left: 7px solid transparent;
+      border-right: 7px solid transparent;
+      border-top: 14px solid;
+      border-radius: 0;
+      margin-left: -7px;
+      transform: translateY(-100%);
+    }
+
+    /* =========================
+      COULEURS (timeline + légende)
+      ========================= */
+    .type-cto-innovation { color: #3b82f6; }
+    .type-cto-europe { color: #8b5cf6; }
+    .type-cto-recherche { color: #ec4899; }
+    .type-cto-formation { color: #10b981; }
+    .type-cto-transitions { color: #f59e0b; }
+    .type-cto-institution { color: #06b6d4; }
+    .type-cto-bien-etre { color: #84cc16; }
+    .type-codirex { color: #ef4444; }
+    .type-cotex { color: #f97316; }
+    .type-codir-s { color: #eab308; }
+    .type-inter-cto { color: #a855f7; }
+    .type-codev { color: #14b8a6; }
+
+    /* Couleur appliquée au symbole (timeline-dot) timeline + légende */
+    .type-cto-innovation .timeline-dot,
+    .type-cto-europe .timeline-dot,
+    .type-cto-recherche .timeline-dot,
+    .type-cto-formation .timeline-dot,
+    .type-cto-transitions .timeline-dot,
+    .type-cto-institution .timeline-dot,
+    .type-cto-bien-etre .timeline-dot,
+    .type-inter-cto .timeline-dot,
+    .type-codirex .timeline-dot,
+    .type-cotex .timeline-dot,
+    .type-codir-s .timeline-dot,
+    .type-codev .timeline-dot {
+      background: currentColor;
+      border-top-color: currentColor;
+    }
+
+    /* =========================
+      FORMES (timeline + légende)
+      ========================= */
+    .legend-item .timeline-dot {
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--color-bg-elevated);
+      margin-left: 0;
+    }
+
+    /* CTO = carré */
+    .legend-item.cto .timeline-dot {
+      border-radius: 0;
+      transform: none;
+    }
+
+    /* CODIR = triangle identique à la timeline */
+    .legend-item.codir .timeline-dot {
+      width: 0;
+      height: 0;
+      border-left: 7px solid transparent;
+      border-right: 7px solid transparent;
+      border-top: 14px solid;
+      border-radius: 0;
+      margin-left: 0;
+      transform: none;
+      background: transparent;
+      border-color: transparent;
+      border-top-color: currentColor;
+    }
+
+    .timeline-label {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: pre-line;
+      font-size: 0.75rem;
+      background: var(--color-bg-base);
+      padding: 4px 8px;
+      border-radius: 4px;
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+      border: 1px solid currentColor;
+      z-index: 10;
+    }
+
+    .timeline-item.cto .timeline-label { top: 20px; }
+    .timeline-item.codir .timeline-label { bottom: 20px; }
+    .timeline-item:hover .timeline-label { opacity: 1; }
+
+    .timeline-item.active .timeline-dot {
+      box-shadow: 0 0 12px currentColor;
+      border-color: var(--color-bg-base);
+    }
+
+    .sidebar {
+      width: 400px;
+      background: var(--color-bg-elevated);
+      padding: 24px;
+      border-radius: 8px;
+      max-height: 600px;
+      overflow-y: auto;
+    }
+
+    .sidebar h2 { font-size: 1.25rem; margin-bottom: 16px; color: var(--color-primary); }
+
+    .sidebar-empty {
+      color: var(--color-text-muted);
+      text-align: center;
+      padding: 40px 20px;
+      line-height: 1.35;
+    }
+
+    .instance-header {
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .instance-name { font-size: 1.125rem; font-weight: 600; margin-bottom: 8px; }
+    .instance-date { color: var(--color-text-muted); font-size: 0.875rem; }
+
+    .points-list { list-style: none; }
+
+    .point-item {
+      background: var(--color-bg-surface);
+      padding: 12px;
+      border-radius: 6px;
+      margin-bottom: 12px;
+    }
+
+    .point-header { font-weight: 500; margin-bottom: 6px; color: var(--color-text-primary); }
+    .point-meta { font-size: 0.875rem; color: var(--color-text-muted); }
+    .point-meta span { display: inline-block; margin-right: 12px; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      background: var(--color-bg-base);
+      color: var(--color-primary);
+      margin-top: 4px;
+    }
+
+    .stats { display: flex; gap: 16px; margin-bottom: 16px; font-size: 0.875rem; }
+    .stat { color: var(--color-text-secondary); }
+    .stat strong { color: var(--color-primary); }
+
+    .month-labels { position: absolute; top: 0; left: 0; right: 0; height: 30px; }
+
+    .month-label {
+      position: absolute;
+      font-size: 0.75rem;
+      color: var(--color-text-muted);
+      text-align: center;
+    }
+
+    .month-tick {
+      position: absolute;
+      width: 1px;
+      height: 8px;
+      background: var(--color-text-muted);
+      opacity: 0.5;
+      top: 20px;
+    }
+
+    .timeline-controls { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
+    .timeline-nav { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .timeline-info { color: var(--color-text-muted); font-size: 0.875rem; }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--color-border);
+    }
+
+    .legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; }
+
+    /* ✅ barre actions + recherches sur 1 ligne */
+    .actions-row {
+      margin-top: 12px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: nowrap;
+      margin-left: auto;
+    }
+
+    .search-field {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 160px;
+      max-width: 220px;
+      flex: 0 1 220px;
+    }
+
+    .search-field label {
+      font-size: 0.75rem;
+      color: var(--color-text-secondary);
+    }
+
+    .search-field input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--color-border);
+      background: var(--color-bg-surface);
+      color: var(--color-text-primary);
+      outline: none;
+      font-size: 0.875rem;
+      padding-right: 34px; /* place pour X */
+    }
+
+    .search-field input:focus {
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.15);
+    }
+
+    .input-wrap { position: relative; width: 100%; }
+
+    /* ✅ bouton X */
+    .clear-btn {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: 1px solid var(--color-border);
+      background: var(--color-bg-surface);
+      color: var(--color-text-secondary);
+      cursor: pointer;
+      display: none; /* show/hide via JS */
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      line-height: 1;
+    }
+    .clear-btn:hover {
+      border-color: var(--color-primary);
+      color: var(--color-text-primary);
+    }
+
+    .hint {
+      font-size: 0.7rem;
+      color: var(--color-text-muted);
+      margin-top: -2px;
+    }
+
+    /* ✅ surbrillance */
+    mark {
+      background: rgba(56, 189, 248, 0.35);
+      color: var(--color-text-primary);
+      padding: 0 2px;
+      border-radius: 3px;
+    }
+
+    @media (max-width: 1024px) {
+      .main-content { flex-direction: column; }
+      .sidebar { width: 100%; max-height: none; }
+      .search-row { flex-wrap: wrap; margin-left: 0; width: 100%; }
+      .search-field { flex: 1 1 200px; max-width: none; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>Timeline des Instances - Grands Programmes</h1>
+
+    <div class="controls">
+      <div class="filter-section">
+        <label>Filtrer par instance :</label>
+        <div class="filter-chips" id="filterChips"></div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="actions-row">
+        <button class="btn" id="btnSelectAll">Tout sélectionner</button>
+        <button class="btn btn-secondary" id="btnDeselectAll">Tout désélectionner</button>
+        <button class="btn" id="btnExport" style="margin-left: 6px;">Exporter en CSV</button>
+
+        <div class="search-row">
+          <div class="search-field">
+            <label for="searchInput">Recherche (tous champs mappés)</label>
+            <div class="input-wrap">
+              <input id="searchInput" type="text" placeholder="mots clés…" />
+              <button class="clear-btn" id="clearSearch" type="button" aria-label="Vider la recherche">×</button>
+            </div>
+            <div class="hint">Filtre les occurrences + la sidebar</div>
+          </div>
+
+          <div class="search-field">
+            <label for="programmeInput">Filtre Programme</label>
+            <div class="input-wrap">
+              <input id="programmeInput" type="text" list="programmeList" placeholder="ex: ACT 2025…" />
+              <button class="clear-btn" id="clearProgramme" type="button" aria-label="Vider le filtre Programme">×</button>
+            </div>
+            <datalist id="programmeList"></datalist>
+            <div class="hint">Début ou milieu du texte</div>
+          </div>
+
+          <div class="search-field">
+            <label for="sujetInput">Filtre Sujet / Grand programme</label>
+            <div class="input-wrap">
+              <input id="sujetInput" type="text" placeholder="saisie libre…" />
+              <button class="clear-btn" id="clearSujet" type="button" aria-label="Vider le filtre Sujet">×</button>
+            </div>
+            <div class="hint">Cherche uniquement dans “Sujet”</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="main-content">
+      <div class="timeline-container">
+        <div class="timeline-controls">
+          <div class="timeline-nav">
+            <button class="btn btn-secondary" id="btnPrev">← Précédent</button>
+            <button class="btn btn-secondary" id="btnNext">Suivant →</button>
+            <button class="btn btn-secondary" id="btnToday">Aujourd'hui</button>
+          </div>
+          <div class="timeline-nav">
+            <button class="btn btn-secondary" id="btnTrimestre">Trimestre</button>
+            <button class="btn btn-secondary" id="btnAnnee">Année</button>
+          </div>
+          <div class="timeline-info" id="periodInfo"></div>
+        </div>
+
+        <div class="timeline" id="timeline">
+          <div class="timeline-axis"></div>
+          <div class="month-labels" id="monthLabels"></div>
+        </div>
+
+        <div class="legend" id="legend"></div>
+      </div>
+
+      <div class="sidebar" id="sidebar">
+        <div class="sidebar-empty" id="sidebarEmpty">
+          En attente de données…<br/>
+          (Vérifie l’accès “read table” et le mappage des colonnes dans le panneau de droite)
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="widget.js"></script>
+</body>
+</html>
