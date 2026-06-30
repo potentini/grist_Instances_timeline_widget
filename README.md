@@ -26,7 +26,7 @@ Colonnes optionnelles supportées : `Statut`, `Programme`, `Projet`, `Tag`, `Suj
 ## Fonctionnalités
 
 - Timeline en 2 niveaux visuels (CTO / CODIR).
-- Filtres par instance (chips sélectionnables).
+- Filtres par instance (chips sélectionnables), avec mémorisation de la dernière sélection dans le navigateur de chaque utilisateur.
 - Recherche globale + filtres ciblés (`Programme`, `Sujet`).
 - Navigation période : précédent/suivant/aujourd'hui.
 - Zoom : trimestre ou année.
