@@ -31,6 +31,9 @@
   let selectedInstances = new Set();
   let instanceOccurrences = new Map();
 
+  const SELECTED_INSTANCES_STORAGE_PREFIX = "grist-instances-timeline:selectedInstances";
+  const selectedInstancesStorageKey = `${SELECTED_INSTANCES_STORAGE_PREFIX}:${window.location.origin}${window.location.pathname}${window.location.search}`;
+
   let currentPeriodStart = new Date();
   let windowMonths = 3;
   let zoomMode = "trimestre";
@@ -141,6 +144,46 @@
     return Array.from(s).sort((a, b) => a.localeCompare(b, "fr"));
   }
 
+  function loadSavedSelectedInstances(availableInstances) {
+    const available = new Set(availableInstances);
+
+    try {
+      const raw = window.localStorage.getItem(selectedInstancesStorageKey);
+      if (!raw) return null;
+
+      const saved = JSON.parse(raw);
+      if (!Array.isArray(saved)) return null;
+
+      return new Set(saved.filter(instance => available.has(instance)));
+    } catch (err) {
+      console.warn("Impossible de charger la sélection d'instances mémorisée", err);
+      return null;
+    }
+  }
+
+  function saveSelectedInstances() {
+    try {
+      window.localStorage.setItem(
+        selectedInstancesStorageKey,
+        JSON.stringify(Array.from(selectedInstances))
+      );
+    } catch (err) {
+      console.warn("Impossible de mémoriser la sélection d'instances", err);
+    }
+  }
+
+  function reconcileSelectedInstances(availableInstances) {
+    const available = new Set(availableInstances);
+    const saved = loadSavedSelectedInstances(availableInstances);
+
+    if (saved) {
+      selectedInstances = saved;
+      return;
+    }
+
+    selectedInstances = new Set(available);
+  }
+
   // =========================
   // 5) Style / placement
   // =========================
@@ -200,11 +243,10 @@
   function createFilterChips(instances) {
     const container = document.getElementById("filterChips");
     container.innerHTML = "";
-    selectedInstances = new Set(instances);
 
     instances.forEach((instance) => {
       const chip = document.createElement("div");
-      chip.className = "filter-chip active";
+      chip.className = `filter-chip${selectedInstances.has(instance) ? " active" : ""}`;
       const count = instanceOccurrences.get(instance) || 0;
       chip.textContent = `${instance} (${count})`;
       chip.dataset.instance = instance;
@@ -213,6 +255,7 @@
         chip.classList.toggle("active");
         if (chip.classList.contains("active")) selectedInstances.add(instance);
         else selectedInstances.delete(instance);
+        saveSelectedInstances();
 
         applyAutoZoomAndRecenter();
         renderTimeline();
@@ -775,6 +818,7 @@
     selectedInstances.clear();
     instanceOccurrences.forEach((_, inst) => selectedInstances.add(inst));
     document.querySelectorAll(".filter-chip").forEach((c) => c.classList.add("active"));
+    saveSelectedInstances();
     applyAutoZoomAndRecenter();
     renderTimeline();
     updateStats();
@@ -783,6 +827,7 @@
   function deselectAll() {
     selectedInstances.clear();
     document.querySelectorAll(".filter-chip").forEach((c) => c.classList.remove("active"));
+    saveSelectedInstances();
     applyAutoZoomAndRecenter();
     renderTimeline();
     updateStats();
@@ -955,6 +1000,7 @@
     groupedInstances = groupByDateAndInstance(allRows);
 
     const uniqueInstances = getUniqueInstances(groupedInstances);
+    reconcileSelectedInstances(uniqueInstances);
     createFilterChips(uniqueInstances);
 
     refreshProgrammeDatalist();
